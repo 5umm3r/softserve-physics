@@ -1,0 +1,193 @@
+<!doctype html>
+<!-- A page for tuning the cream: its physics and its look moved with sliders, side by side with the defaults.
+     English or Japanese: ?lang=en|ja, else the browser's language. -->
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>softserve-physics: tune</title>
+<style>
+  html,body{margin:0;height:100%;background:#1d1b19;color:#f4efe9;font:13px/1.5 system-ui,"Hiragino Sans",sans-serif;touch-action:manipulation;overflow:hidden}
+  body{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100dvh}
+  #views{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#000;min-height:0}
+  #views.one{grid-template-columns:1fr}
+  #views.one .view.base{display:none}
+  .view{position:relative;min-width:0;min-height:0}
+  .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .tag{position:absolute;left:8px;top:calc(8px + env(safe-area-inset-top));padding:2px 8px;border-radius:4px;font-weight:700;font-size:12px;pointer-events:none}
+  .base .tag{background:#fff;color:#1d1b19}
+  .tuned .tag{background:#d2232a;color:#fff}
+  #clock{position:absolute;right:8px;bottom:8px;padding:2px 8px;border-radius:4px;background:#0009;font-variant-numeric:tabular-nums;pointer-events:none}
+  #panel{overflow-y:auto;background:#262321;padding:10px 10px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;min-height:0}
+  #panel h1{margin:0;font-size:15px}
+  #panel p{margin:0;color:#cfc4ba;font-size:12px}
+  #acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #acts button{min-height:44px;border:0;border-radius:6px;background:#f4efe9;color:#1d1b19;font:inherit;font-weight:700}
+  #acts button.main{background:#d2232a;color:#fff}
+  #out{width:100%;box-sizing:border-box;min-height:44px;border-radius:6px;border:1px solid #514a44;background:#1d1b19;color:#f4efe9;font:12px/1.4 ui-monospace,monospace;padding:6px}
+  #gui .lil-gui{--width:100%;--widget-height:28px;--font-size:12px;--name-width:52%}
+  #gui .lil-gui.root{width:100%}
+  /* a slider over powers of ten: its value is in its name, the power itself is not shown */
+  #gui .log input{display:none}
+  #gui .log .lil-slider{margin-right:0}
+  @media (orientation:portrait),(max-width:760px){
+    body{grid-template-columns:1fr;grid-template-rows:56dvh minmax(0,1fr)}
+  }
+</style>
+<div id="views">
+  <div class="view base"><canvas id="ca"></canvas><span class="tag" data-t="base"></span></div>
+  <div class="view tuned"><canvas id="cb"></canvas><span class="tag" data-t="tuned"></span></div>
+  <span id="clock"></span>
+</div>
+<div id="panel">
+  <h1 data-t="heading"></h1>
+  <p data-t="intro"></p>
+  <div id="acts">
+    <button type="button" id="restart" class="main" data-t="restart"></button>
+    <button type="button" id="layout" data-t="layoutOne"></button>
+    <button type="button" id="copy" data-t="copy"></button>
+    <button type="button" id="reset" data-t="reset"></button>
+  </div>
+  <textarea id="out" readonly rows="2"></textarea>
+  <div id="gui"></div>
+</div>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/", "lil-gui": "https://cdn.jsdelivr.net/npm/lil-gui@0.21.0/+esm" } }</script>
+<script type="module">
+import GUI from 'lil-gui';
+import { createBench, LEVELS } from '../src/bench/bench.js';
+import { createCream, CREAM } from '../src/cream.js';
+import { SAMPLES, route, pourSeconds } from '../src/samples.js';
+import { CONTROLS, GROUPS, defaultsFrom, encode, decode, physics, applyLook, isLook } from './tune-values.js';
+import { pickLang, TEXT } from './tune-i18n.js';
+
+const lang = pickLang(location.search, navigator.language), T = TEXT[lang];
+document.documentElement.lang = lang; document.title = T.title;
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
+document.getElementById('out').setAttribute('aria-label', T.outLabel);
+
+const q = new URLSearchParams(location.search);
+const stages = [createBench(document.getElementById('ca')), createBench(document.getElementById('cb'))];
+for (const s of stages) s.setLevel(LEVELS[+q.get('level') || 0]);
+const defaults = defaultsFrom(CREAM, stages[0].creamLook);
+const values = decode(q.get('v'), defaults);
+applyLook(stages[1].creamLook, values);
+
+// how the cone is moved: the sample's own pour, a cone held still, held off to one side, a finished cream shaken
+const sample = SAMPLES.find(x => x.id === (q.get('sample') || 'regular')) || SAMPLES[0];
+const close = pourSeconds(sample);
+const DRIVES = {
+  sim: { span: close + 9, at: t => route(sample, t) },
+  still: { span: 14, at: t => ({ cone: { x: 0, y: -2.2 - Math.min(t, 7) * 1.0, z: 0 }, lever: t < 7 }) },
+  edge: { span: 14, at: t => ({ cone: { x: -2.9, y: -2.2 - Math.min(t, 6) * 0.9, z: 0.4 }, lever: t < 6 }) },
+  shake: { span: close + 10, at: t => {
+    const r = route(sample, Math.min(t, close + 3));
+    if (t > close + 3) { const s = t - close - 3, amp = Math.min(3.2, 0.25 * s * s); r.cone = { ...r.cone, x: r.cone.x + amp * Math.sin(s * 9) }; }
+    return r;
+  } },
+};
+const view = {
+  scene: DRIVES[q.get('scene')] ? q.get('scene') : 'sim',
+  stop: +q.get('stop') || 0,       // s: hold the picture still from here (0: run on and start again at the end)
+  speed: +q.get('speed') || 1,     // steps of 1/60 s per frame
+  zoom: +q.get('zoom') || 1,
+  lift: +q.get('lift') || 0,
+};
+
+// both sides pour alike: the same steps, the same cone, only the values differ
+let t = 0, creams = [];
+function restart() { t = 0; creams = [createCream(physics(defaults)), createCream(physics(values))]; }
+restart();
+
+function keep() {
+  const p = new URLSearchParams();
+  const v = encode(values, defaults);
+  if (v) p.set('v', v);
+  if (view.scene !== 'sim') p.set('scene', view.scene);
+  if (view.stop) p.set('stop', view.stop);
+  if (view.speed !== 1) p.set('speed', view.speed);
+  if (view.zoom !== 1) p.set('zoom', view.zoom);
+  if (view.lift) p.set('lift', view.lift);
+  if (q.get('lang')) p.set('lang', lang);
+  history.replaceState(null, '', '?' + p.toString());
+  document.getElementById('out').value = v ? JSON.stringify(Object.fromEntries(v.split(',').map(s => { const [k, x] = s.split('='); return [k, +x]; }))) : T.outEmpty;
+}
+
+// the sliders
+const gui = new GUI({ container: document.getElementById('gui'), title: T.sliders });
+const shown = gui.addFolder(T.shown);
+shown.add(view, 'scene', { [T.sceneSim]: 'sim', [T.sceneStill]: 'still', [T.sceneEdge]: 'edge', [T.sceneShake]: 'shake' }).name(T.scene).onChange(() => { restart(); keep(); });
+shown.add(view, 'stop', 0, 25, 0.5).name(T.stop).onFinishChange(() => { restart(); keep(); });
+shown.add(view, 'speed', { [T.speed1]: 1, [T.speed2]: 2, [T.speed4]: 4 }).name(T.speed).onChange(keep);
+shown.add(view, 'zoom', 0.6, 3, 0.05).name(T.zoom).onChange(keep);
+shown.add(view, 'lift', -2, 4, 0.1).name(T.lift).onChange(keep);
+const controllers = [];
+for (const [group, title] of Object.entries(GROUPS)) {
+  const folder = gui.addFolder(title[lang]);
+  for (const c of CONTROLS.filter(x => x.group === group)) {
+    const look = isLook(c);
+    const after = () => { if (look) applyLook(stages[1].creamLook, values); else restart(); keep(); };
+    if (c.log) {
+      // the slider moves the power of ten; the value itself is shown in the name
+      const proxy = { e: Math.log10(values[c.key]) };
+      const name = () => `${c.label[lang]}　${+values[c.key].toPrecision(3)}`;
+      const ctl = folder.add(proxy, 'e', Math.log10(c.min), Math.log10(c.max), 0.01).name(name());
+      ctl.domElement.classList.add('log');
+      ctl.onChange(e => { values[c.key] = 10 ** e; ctl.name(name()); if (look) after(); });
+      ctl.onFinishChange(() => { if (!look) after(); });
+      controllers.push({ sync: () => { proxy.e = Math.log10(values[c.key]); ctl.name(name()); ctl.updateDisplay(); } });
+    } else {
+      const ctl = folder.add(values, c.key, c.min, c.max, c.step).name(c.label[lang]);
+      ctl.onChange(() => { if (look) after(); });
+      ctl.onFinishChange(() => { if (!look) after(); });
+      controllers.push({ sync: () => ctl.updateDisplay() });
+    }
+  }
+}
+
+document.getElementById('restart').onclick = restart;
+document.getElementById('reset').onclick = () => {
+  Object.assign(values, defaults); applyLook(stages[1].creamLook, values);
+  for (const c of controllers) c.sync();
+  restart(); keep();
+};
+document.getElementById('layout').onclick = e => {
+  const one = document.getElementById('views').classList.toggle('one');
+  e.target.textContent = one ? T.layoutTwo : T.layoutOne;
+  size();
+};
+document.getElementById('copy').onclick = async e => {
+  const text = document.getElementById('out').value;
+  try { await navigator.clipboard.writeText(text); e.target.textContent = T.copied; }
+  catch { document.getElementById('out').select(); e.target.textContent = T.copyFallback; }
+  setTimeout(() => { e.target.textContent = T.copy; }, 1600);
+};
+keep();
+
+// each picture fills its own box
+const canvases = [document.getElementById('ca'), document.getElementById('cb')];
+function size() {
+  canvases.forEach((c, i) => { const r = c.getBoundingClientRect(); if (r.width > 0 && r.height > 0) stages[i].setSize(r.width, r.height, Math.min(devicePixelRatio, 2)); });
+}
+new ResizeObserver(size).observe(document.getElementById('views'));
+size();
+
+const clock = document.getElementById('clock');
+function frame() {
+  const drive = DRIVES[view.scene], dt = 1 / 60;
+  const held = view.stop > 0 && t >= view.stop;
+  if (!held) for (let k = 0; k < view.speed; k++) {
+    if (t > drive.span) { restart(); break; }
+    const at = drive.at(t);
+    for (const c of creams) c.step(dt, at);
+    t += dt;
+  }
+  const at = drive.at(Math.max(0, t - dt));
+  clock.textContent = T.clock(t, held);
+  creams.forEach((cream, i) => {
+    if (i === 0 && document.getElementById('views').classList.contains('one')) return;
+    cream.cone = at.cone;
+    stages[i].frame({ dt: held ? 0 : dt, zoom: view.zoom, lift: view.lift, cone: at.cone, cream });
+  });
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
