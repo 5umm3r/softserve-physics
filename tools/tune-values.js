@@ -101,3 +101,18 @@ export function applyLook(material, values) {
     else material[c.key] = values[c.key];
   }
 }
+
+// the page's address: the changed values `v`, the view where it differs from the start, and what the link was opened
+// with that no slider changes (the sample, the quality, the language)
+const KEPT = ['sample', 'level', 'lang'];
+export function address(view, v, opened) {
+  const p = new URLSearchParams();
+  if (v) p.set('v', v);
+  if (view.scene !== 'sim') p.set('scene', view.scene);
+  if (view.stop) p.set('stop', view.stop);
+  if (view.speed !== 1) p.set('speed', view.speed);
+  if (view.zoom !== 1) p.set('zoom', view.zoom);
+  if (view.lift) p.set('lift', view.lift);
+  for (const k of KEPT) if (opened.get(k)) p.set(k, opened.get(k));
+  return p.toString();
+}

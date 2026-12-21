@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCream, CREAM } from '../src/cream.js';
 import { SAMPLES, route } from '../src/samples.js';
-import { CONTROLS, GROUPS, encode, decode, physics, isLook } from '../tools/tune-values.js';
+import { CONTROLS, GROUPS, encode, decode, physics, isLook, address } from '../tools/tune-values.js';
 import { pickLang, TEXT } from '../tools/tune-i18n.js';
 
 // a stand-in for the material's defaults: the look values are set on the material in the page, not checked here
@@ -99,4 +99,17 @@ test('every text of the page exists in both languages', () => {
     if (typeof v === 'function') assert.equal(typeof v(1.5, true), 'string', `${lang}.${k}`);
     else assert.ok(typeof v === 'string' && v.trim(), `${lang}.${k} is empty`);
   }
+});
+
+test('the address keeps what the link was opened with: the sample, the quality and the language stay after a slider moves', () => {
+  const view = { scene: 'sim', stop: 0, speed: 1, zoom: 1, lift: 0 };
+  const q = new URLSearchParams(address(view, 'modulus=2e+5', new URLSearchParams('?sample=large&level=2&lang=en&junk=1')));
+  assert.equal(q.get('v'), 'modulus=2e+5');
+  assert.equal(q.get('sample'), 'large');
+  assert.equal(q.get('level'), '2');
+  assert.equal(q.get('lang'), 'en');
+  assert.equal(q.get('junk'), null);
+  assert.equal(q.get('scene'), null, 'the defaults are left out');
+  const moved = new URLSearchParams(address({ scene: 'shake', stop: 8, speed: 2, zoom: 1.5, lift: 1 }, '', new URLSearchParams('')));
+  assert.deepEqual(Object.fromEntries(moved), { scene: 'shake', stop: '8', speed: '2', zoom: '1.5', lift: '1' });
 });

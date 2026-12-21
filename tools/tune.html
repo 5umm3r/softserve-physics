@@ -55,7 +55,7 @@ import GUI from 'lil-gui';
 import { createBench, LEVELS } from '../src/bench/bench.js';
 import { createCream, CREAM } from '../src/cream.js';
 import { SAMPLES, route, pourSeconds } from '../src/samples.js';
-import { CONTROLS, GROUPS, defaultsFrom, encode, decode, physics, applyLook, isLook } from './tune-values.js';
+import { CONTROLS, GROUPS, defaultsFrom, encode, decode, physics, applyLook, isLook, address } from './tune-values.js';
 import { pickLang, TEXT } from './tune-i18n.js';
 
 const lang = pickLang(location.search, navigator.language), T = TEXT[lang];
@@ -97,16 +97,8 @@ function restart() { t = 0; creams = [createCream(physics(defaults)), createCrea
 restart();
 
 function keep() {
-  const p = new URLSearchParams();
   const v = encode(values, defaults);
-  if (v) p.set('v', v);
-  if (view.scene !== 'sim') p.set('scene', view.scene);
-  if (view.stop) p.set('stop', view.stop);
-  if (view.speed !== 1) p.set('speed', view.speed);
-  if (view.zoom !== 1) p.set('zoom', view.zoom);
-  if (view.lift) p.set('lift', view.lift);
-  if (q.get('lang')) p.set('lang', lang);
-  history.replaceState(null, '', '?' + p.toString());
+  history.replaceState(null, '', '?' + address(view, v, q));
   document.getElementById('out').value = v ? JSON.stringify(Object.fromEntries(v.split(',').map(s => { const [k, x] = s.split('='); return [k, +x]; }))) : T.outEmpty;
 }
 
