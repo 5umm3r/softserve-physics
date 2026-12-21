@@ -1,0 +1,16 @@
+{
+  "name": "softserve-physics",
+  "version": "0.1.0",
+  "description": "A soft-serve strand poured onto a cone: XPBD physics with no dependencies, a three.js look, and a tuning page",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/cream.js",
+    "./shape": "./src/shape.js",
+    "./samples": "./src/samples.js",
+    "./look/*": "./src/look/*.js"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
