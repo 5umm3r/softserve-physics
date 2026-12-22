@@ -309,7 +309,8 @@ test('every face and every vertex normal of a straight strand points away from i
 });
 
 test('every face and every vertex normal of a coil points away from its middle line, and normals are unit length', () => {
-  const pts = helix(70, { R: 2, pitch: 1.5 });
+  // (held out from the pile's middle, so its end hangs as it lies: on top of a pile it is drawn up, off its nodes)
+  const pts = helix(70, { R: 3.2, pitch: 1.5 });
   const m = draw(cream(pts, { radius: 0.45 }));
   const r = inward(m, pts);
   assert.equal(r.faces, 0, `faces turned inward, first ${JSON.stringify(r.first)}`);
@@ -481,10 +482,22 @@ test('the point forms over about a third of a second after the strand lets go, t
   const show = JSON.stringify(Object.fromEntries(Object.entries(at).map(([k, v]) => [k, +v.toFixed(3)])));
   assert.ok(at[0] >= 0.8, `just let go the end is still blunt: ${show}`);
   assert.ok(at[0.1] > 1.2 * at[0.5], `a tenth of a second on it is still forming: ${show}`);
+  // (within a twentieth: as it forms the point also bows up, and an upright slice through it is then an oblique one)
   const order = [0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.8];
-  for (let k = 1; k < order.length; k++) assert.ok(at[order[k]] <= at[order[k - 1]] + 1e-3, `it only gets thinner: ${show}`);
+  for (let k = 1; k < order.length; k++) assert.ok(at[order[k]] <= at[order[k - 1]] + 0.05, `it only gets thinner: ${show}`);
   assert.ok(at[0.5] <= 0.5, `by half a second it is a point: ${show}`);
   assert.ok(Math.abs(at[0.8] - at[0.5]) < 0.01, `then it holds: ${show}`);
+});
+
+test('on top of a pile the end of the strand is drawn up into a peak over it; one that went over the side hangs as it lies', () => {
+  const top = m => { let y = -Infinity, at = null; for (let v = 0; v < m.vc; v++) if (m.P[3 * v + 1] > y) { y = m.P[3 * v + 1]; at = vtx(m, v); } return { y, at }; };
+  // a coil that ends level, with its end free and with its end still held by the nozzle straight on from it
+  const pile = R => { const p = helix(40, { R, pitch: 1.4 }); const y = p[39][1]; for (let i = 30; i < 40; i++) p[i][1] = Math.min(p[i][1], p[30][1] + (y - p[30][1]) * 0.3); return p; };
+  for (const [R, peak] of [[1.2, true], [3.4, false]]) {
+    const pts = pile(R), ridge = Math.max(...pts.map(p => p[1])) + 0.7 * 1.2, t = top(draw(cream(pts, { radius: 0.7 })));
+    if (peak) assert.ok(t.y > ridge + 0.5 && Math.hypot(t.at[0], t.at[2]) < 2, `R ${R}: the peak is at ${t.at}, the coil's top at ${ridge.toFixed(2)}`);
+    else assert.ok(t.y < ridge + 0.5, `R ${R}: top ${t.y.toFixed(2)}, the coil's top at ${ridge.toFixed(2)}`);
+  }
 });
 
 test('while the strand is joined to the nozzle its newest end is not drawn to a point', () => {
@@ -552,8 +565,9 @@ test('round a full turn the ridges turn only a little about the strand from one 
     m = build(tube, cream(pts, { attached: true, nozzle: { x: last[0], y: last[1] + 1.5, z: last[2] }, time: n / 60 }));
   }
   const rs = rings(m);
-  // follow the first vertex of every ring (it lies on a crest) round the strand
-  assert.equal(m.R[rs[0].first], 1, 'the first vertex of a ring is on a crest');
+  // follow the first vertex of every ring (it lies on a crest: seen on a strand that touches nothing) round the strand
+  const free = draw(cream(line(12)));
+  assert.equal(free.R[rings(free)[6].first], 1, 'the first vertex of a ring is on a crest');
   let worst = 0, at = -1, compared = 0;
   for (let k = 0; k + 1 < rs.length; k++) {
     const a = rs[k], b = rs[k + 1];
@@ -715,13 +729,90 @@ test('built without the lost cream, a lost run draws nothing and the cream on th
   assert.equal(t.indexCount, kept);
 });
 
-// the rounded join between two turns that touch: drawn this wide (cm), and none at all at 0
-test('the join between two touching turns is drawn as wide as asked: wider pushes the surface out further, none leaves the crease', () => {
+// the rounded join between two turns that touch: the light turns from one into the other over this width (cm)
+test('the crease between two touching turns is rounded as wide as asked, in its light and not in its place', () => {
   const t = createTube({ capacity: 64 }), two = cream([...line(8), ...line(8, [0, UP + 1.5, 0])], { head: [8] });
-  const out = blend => { t.build(two, { blend }); return Array.from(t.position.slice(0, t.vertexCount * 3)); };
+  const out = blend => { t.build(two, { blend }); const n = t.vertexCount * 3; return { P: Array.from(t.position.slice(0, n)), N: Array.from(t.normal.slice(0, n)) }; };
   const none = out(0), usual = out(0.5), wide = out(1.2);
-  const far = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
-  assert.ok(far(none, usual) > 1e-3, 'the usual join pushes the surface out');
-  assert.ok(far(none, wide) > far(none, usual) + 1e-3, `wide ${far(none, wide)} vs usual ${far(none, usual)}`);
-  t.build(two); assert.equal(far(Array.from(t.position.slice(0, t.vertexCount * 3)), usual), 0, 'the usual width is the default');
+  const turned = (a, b) => { let n = 0; for (let v = 0; v < a.N.length; v += 3) if (a.N[v] * b.N[v] + a.N[v + 1] * b.N[v + 1] + a.N[v + 2] * b.N[v + 2] < Math.cos(0.02)) n++; return n; };
+  assert.ok(turned(none, usual) > 20, `the usual join turns ${turned(none, usual)} normals`);
+  assert.ok(turned(none, wide) > 1.2 * turned(none, usual), `wide ${turned(none, wide)} vs usual ${turned(none, usual)}`);
+  // moved to meet each other, the two surfaces lay in each other's way and the line between them came out torn
+  assert.deepEqual(usual.P, none.P, 'the surfaces stay where they are');
+  t.build(two); assert.deepEqual(Array.from(t.normal.slice(0, t.vertexCount * 3)), usual.N, 'the usual width is the default');
+});
+
+test('a turn lying on another is pressed flat where they touch: its ridges stand out only where it is free', () => {
+  const lone = draw(cream(line(12))), two = draw(cream([...line(12), ...line(12, [0, UP + 1.5, 0])], { head: [12] }));
+  // the ridges of the middle of the lower strand, as the spread of the vertices' distance from its middle line
+  const spread = (m, up) => { let lo = Infinity, hi = 0; for (let v = 0; v < lone.vc; v++) { const [x, y, z] = vtx(m, v), dy = y - UP, r = Math.hypot(dy, z); if (Math.abs(x - 5.5 * STEP) > 0.5 || r > 1.2 || (up ? dy < 0.8 * r : dy > -0.8 * r)) continue; lo = Math.min(lo, r); hi = Math.max(hi, r); } return hi - lo; };
+  assert.ok(spread(two, true) < 0.5 * spread(lone, true), `touching side ${spread(two, true).toFixed(3)}, alone ${spread(lone, true).toFixed(3)}`);
+  assert.ok(spread(two, false) > 0.9 * spread(lone, false), `free side ${spread(two, false).toFixed(3)}, alone ${spread(lone, false).toFixed(3)}`);
+});
+
+test('cream that lies still is not worked out again, and any cream that moves is', () => {
+  const pts = helix(80, { R: 2, pitch: 1.4 }), c = cream(pts, { radius: 0.7, time: 5 }), tube = createTube({ capacity: 128 });
+  let worked = 0;
+  for (let k = 0; k < 40; k++) { tube.build({ ...c, time: 5 + k / 60 }); if (!tube.same) worked++; }
+  assert.ok(worked >= 5 && worked < 36, `worked out ${worked} times of 40`);
+  assert.equal(tube.same, true);
+  const was = tube.position.slice(0, 3 * tube.vertexCount), moved = { ...c, time: 6, pos: c.pos.slice() };
+  for (let i = 0; i < c.count; i++) moved.pos[3 * i] += 0.05 * i / c.count;
+  tube.build(moved);
+  assert.equal(tube.same, false);
+  let far = 0; for (let v = 0; v < was.length; v++) far = Math.max(far, Math.abs(tube.position[v] - was[v]));
+  assert.ok(far > 0.03, `the surface moved ${far.toFixed(3)} cm`);
+});
+
+test('what is taken over from the last time for cream at rest is what would be worked out afresh', () => {
+  const pts = helix(110, { R: 1.8, pitch: 1.3 }), kept = createTube({ capacity: 128 });
+  const c = cream(pts, { radius: 0.8, time: 5 });
+  for (let k = 0; k < 6; k++) kept.build({ ...c, time: 5 + k });
+  const fresh = createTube({ capacity: 128 }); fresh.build({ ...c, time: 20 });
+  assert.equal(kept.vertexCount, fresh.vertexCount);
+  let far = 0; for (let v = 0; v < 3 * fresh.vertexCount; v++) far = Math.max(far, Math.abs(kept.position[v] - fresh.position[v]), Math.abs(kept.normal[v] - fresh.normal[v]));
+  assert.ok(far < 1e-4, `off by ${far}`);
+});
+
+test('cream pressed up under the nozzle spreads out under the metal: it does not stand up in front of it', () => {
+  // a strand that lies level just under the nozzle and turns up into the opening
+  const pts = [], N = { x: 0, y: 6, z: 0 };
+  for (let i = 0; i < 24; i++) pts.push([-7 + 0.3 * i, 5.75, 0]);
+  const c = { ...cream(pts, { radius: 0.9, time: 5 }), attached: true, nozzle: N }, m = createTube({ capacity: 64 }).build(c);
+  let over = -Infinity;
+  for (let v = 0; v < m.vertexCount; v++) {
+    const x = m.position[3 * v], y = m.position[3 * v + 1], r = Math.hypot(x, m.position[3 * v + 2]);
+    if (r > 1.65 && r < 1.95) over = Math.max(over, y - N.y);
+  }
+  assert.ok(over < 0.12, `${over.toFixed(2)} cm up the side of the nozzle`);
+});
+
+test('cream that swells up to the rim climbs the wafer smoothly: no sheet stands up from down inside the cone', () => {
+  // a strand that rises slowly along the inside of the wafer until it lies over the rim
+  const pts = [];
+  for (let i = 0; i < 70; i++) { const a = i * 0.15, y = -2 + 2.6 * i / 69; pts.push([2.1 * Math.cos(a), y, 2.1 * Math.sin(a)]); }
+  const m = createTube({ capacity: 128 }).build(cream(pts, { radius: 0.95, time: 5 }), { rimR: 2.8, wall: 0.22, height: 12 });
+  let most = 0;
+  for (let q = 0; q < m.indexCount; q += 3) for (let e = 0; e < 3; e++) {
+    const a = 3 * m.index[q + e], b = 3 * m.index[q + (e + 1) % 3];
+    if (Math.max(m.position[a + 1], m.position[b + 1]) > 0.3 || Math.min(m.position[a + 1], m.position[b + 1]) < -1.5) continue;
+    most = Math.max(most, Math.abs(m.position[a + 1] - m.position[b + 1]));
+  }
+  assert.ok(most < 0.7, `two neighbouring points ${most.toFixed(2)} cm apart in height`);
+});
+
+test('the surface of cream that sways is where it would be worked out afresh, every frame', () => {
+  const pts = helix(110, { R: 1.8, pitch: 1.3 }).map(([x, y, z]) => [x, y + 1.5, z]), c = cream(pts, { radius: 0.8, time: 5 }), kept = createTube({ capacity: 128 });
+  let far = 0, moved = 0; const first = c.pos.slice();
+  for (let k = 0; k < 40; k++) {
+    // it leans over and back, the top the furthest, and sinks a little
+    const lean = 0.4 * Math.sin(k / 60 * 9), pos = first.slice();
+    for (let i = 0; i < c.count; i++) { const u = first[3 * i + 1] / first[3 * c.count - 2]; pos[3 * i] += lean * u ** 1.6; pos[3 * i + 1] *= 1 - 0.0005 * k; }
+    const now = { ...c, pos, time: 5 + k / 60 }, fresh = createTube({ capacity: 128 });
+    kept.build(now); fresh.build(now);
+    assert.equal(kept.vertexCount, fresh.vertexCount);
+    for (let v = 0; v < 3 * fresh.vertexCount; v++) far = Math.max(far, Math.abs(kept.position[v] - fresh.position[v]));
+    moved = Math.max(moved, Math.abs(lean));
+  }
+  assert.ok(moved > 0.3 && far < 0.05, `${far.toFixed(3)} cm off while it sways ${moved.toFixed(2)} cm`);
 });

@@ -7,7 +7,7 @@ import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const PHYSICS = ['src/cream.js', 'src/shape.js', 'src/samples.js', 'src/look/tube.js'];
+const PHYSICS = ['src/cream.js', 'src/shape.js', 'src/samples.js', 'src/look/tube.js', 'src/look/body.js', 'src/look/drips.js', 'src/look/collar.js'];
 const THREE_ALLOWED = ['src/look/cream-look.js', 'src/look/cone.js', 'src/look/textures.js'];
 
 // every module specifier a file names: static imports, bare imports and dynamic imports
