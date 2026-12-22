@@ -10,8 +10,12 @@ three.js look and a tuning page come with it.
   clock, no `Math.random`, no DOM.
 - **Pours** (`src/samples.js`): how a good hand moves the cone for three sample shapes (`small`, `regular`, `large`),
   and the cream each pour leaves once it has come to rest.
-- **Surface** (`src/look/tube.js`): the star-shaped tube around the nodes, with the joins where turns touch blended.
-  Plain arrays, no three.js.
+- **Surface** (`src/look/tube.js`): the star-shaped tube around the nodes, its ridges flattened where turns touch,
+  the free end drawn out to a point. Plain arrays, no three.js.
+- **Softness** (`src/look/body.js`, `collar.js`, `drips.js`): between the physics and the surface, for the picture only:
+  a small bounce when the cone is moved, ridges that soften and a pile that sits down as the cream melts, the roll of
+  cream over the rim, and drips down the wafer. The physics and any score made from it do not see them, and the same
+  input gives the same picture. Plain arrays, no three.js.
 - **Look** (`src/look/cream-look.js`, `cone.js`, `textures.js`): a three.js material for something white, wet, soft and
   full of light, the wafer cone, and their grain, all made in the page (nothing is downloaded).
 - **Bench and tuning page** (`src/bench/`, `tools/tune.html`): the nozzle, the cone and the cream under two lights, and
@@ -80,7 +84,8 @@ bench.frame({ dt, cone, cream });
 ```
 
 For a scene of your own, `creamMaterial` and `createCreamMesh` (`src/look/cream-look.js`) give the cream's mesh; put
-it in a group at the cone's rim. Load three as an import map, as `tools/tune.html` does (three 0.180.0).
+it in a group at the cone's rim. For the bounce, the melting and the drips, pass the cream through `createBody`
+(`src/look/body.js`) before the mesh and add `createDripMesh` to the same group, as `src/bench/bench.js` does. Load three as an import map, as `tools/tune.html` does (three 0.180.0).
 
 ## The tuning page
 
