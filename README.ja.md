@@ -6,7 +6,8 @@
 
 - **物理**（`src/cream.js`、`src/shape.js`）：口金から出る紐を、中心線に沿ったノードの列として扱い、固定の小さいステップで XPBD（position-based dynamics）で解きます。同じ入力なら結果はビット単位で同じです（時計・`Math.random`・DOM を使いません）。
 - **巻き方**（`src/samples.js`）：見本 3 種（`small`、`regular`、`large`）を巻くときのコーンの動かし方と、巻き終えて落ち着いたクリーム。
-- **表面**（`src/look/tube.js`）：ノードのまわりの星形のチューブ。巻き同士が触れたところの境目をなめらかにつなぎます。three.js を使わない素の配列です。
+- **表面**（`src/look/tube.js`）：ノードのまわりの星形のチューブ。巻き同士が触れたところではひだが平らになり、紐の端は細く尖ります。three.js を使わない素の配列です。
+- **柔らかさ**（`src/look/body.js`、`collar.js`、`drips.js`）：物理と表面のあいだに入る、見た目だけの処理です。コーンを動かしたときの小さな弾み、溶けるにつれてゆるむひだと沈む山、縁にかぶさるクリームの盛り上がり、コーンを伝うしずくを加えます。物理の結果や、それを使ったスコアには影響しません。同じ入力なら同じ見た目になります。three.js を使わない素の配列です。
 - **見た目**（`src/look/cream-look.js`、`cone.js`、`textures.js`）：白く濡れて柔らかく、光を通すもののための three.js のマテリアル、ワッフルコーン、それぞれの表面の凹凸。すべてページの中で作ります（ダウンロードするものはありません）。
 - **最小ステージと調整ツール**（`src/bench/`、`tools/tune.html`）：口金・コーン・クリームを 2 つのライトで照らした画面と、物理と見た目のスライダー。初期値と並べて比べられます。
 
@@ -58,7 +59,7 @@ bench.setSize(width, height, devicePixelRatio);
 bench.frame({ dt, cone, cream });
 ```
 
-自分のシーンに置くときは、`creamMaterial` と `createCreamMesh`（`src/look/cream-look.js`）でクリームのメッシュを作り、コーンの縁の位置に置いたグループに入れてください。three は `tools/tune.html` と同じく import map で読み込みます（three 0.180.0）。
+自分のシーンに置くときは、`creamMaterial` と `createCreamMesh`（`src/look/cream-look.js`）でクリームのメッシュを作り、コーンの縁の位置に置いたグループに入れてください。弾み、溶け、しずくも表示するには、`src/bench/bench.js` と同じように、クリームを `createBody`（`src/look/body.js`）に通してからメッシュに渡し、`createDripMesh` を同じグループに加えます。three は `tools/tune.html` と同じく import map で読み込みます（three 0.180.0）。
 
 ## 調整ツール
 

@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { CONE, REACH } from '../shape.js';
 import { creamGrain, waferGrain, roomLight } from '../look/textures.js';
-import { creamMaterial, createCreamMesh } from '../look/cream-look.js';
+import { creamMaterial, createCreamMesh, createDripMesh } from '../look/cream-look.js';
+import { createBody } from '../look/body.js';
 import { createCone } from '../look/cone.js';
 import { createNozzle } from './nozzle.js';
 
@@ -50,6 +51,10 @@ export function createBench(canvas) {
   scene.add(hand);
   const creamLook = creamMaterial({ grain: creamGrain(), ...light });
   let live = null, liveCapacity = 0, sub = LEVELS[0].sub;
+  // what the picture adds to the physics: the pile's small bounce, its melting, and the drips down the wafer
+  const body = createBody(), drips = createDripMesh(creamLook);
+  hand.add(drips.mesh);
+  let bodyOf = null, bodyTime = 0;
 
   const camera = new THREE.PerspectiveCamera(30, 1, 2, 1200);
   const view = { x: 0, y: -6, z: 0, dist: 48, pitch: 0.3, set: false };
@@ -98,7 +103,10 @@ export function createBench(canvas) {
         live = createCreamMesh(creamLook, { capacity, sub, live: true }); liveCapacity = capacity;
         hand.add(live.mesh);
       }
-      live.update(cream);
+      if (cream !== bodyOf || cream.time < bodyTime) { body.reset(); drips.reset(); bodyOf = cream; bodyTime = cream.time; }      // another cream
+      // by the cream's own clock: a page may run several steps a frame, or hold the picture still
+      body.step(cream.time - bodyTime, c); bodyTime = cream.time;
+      live.update(body.apply(cream)); drips.update(cream);
     }
     placeCamera(dt, c, zoom, lift);
     // the lamp's shadow follows the cone, so its map is spent on the cream
